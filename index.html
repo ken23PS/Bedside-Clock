@@ -13,7 +13,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Michroma&family=Orbitron:wght@400..900&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Roboto+Mono:wght@400;500;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Audiowide&family=Bungee&family=Michroma&family=Monoton&family=Orbitron:wght@400..900&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Roboto+Mono:wght@400;500;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
 <style>
   :root{
     --text-color:#ff2b2b;
@@ -173,6 +173,9 @@
       <option value="'Rajdhani', sans-serif">Rajdhani</option>
       <option value="'Audiowide', sans-serif">Audiowide</option>
       <option value="'Michroma', sans-serif">Michroma</option>
+      <option value="'Monoton', cursive">Monoton</option>
+      <option value="'Anton', sans-serif">Anton (bold, easiest to read far away)</option>
+      <option value="'Bungee', cursive">Bungee</option>
       <option value="'Courier New', monospace">Courier New</option>
       <option value="-apple-system, system-ui, sans-serif">System Default</option>
     </select>
@@ -193,6 +196,10 @@
     <label>Brightness / dim</label>
     <input type="range" id="brightnessSlider" min="15" max="100" value="100">
   </div>
+  <div class="row">
+    <label>Digit size</label>
+    <input type="range" id="sizeSlider" min="50" max="100" value="100">
+  </div>
 
   <h3>Clock</h3>
   <div class="row">
@@ -200,9 +207,14 @@
     <label class="switch"><input type="checkbox" id="hour24Toggle"><span class="slider-toggle"></span></label>
   </div>
   <div class="row">
+    <label>Show seconds</label>
+    <label class="switch"><input type="checkbox" id="secondsToggle" checked><span class="slider-toggle"></span></label>
+  </div>
+  <div class="row">
     <label>Show date</label>
     <label class="switch"><input type="checkbox" id="dateToggle" checked><span class="slider-toggle"></span></label>
   </div>
+  <div id="sizeNote" style="font-size:12px; color:#777; margin-top:-4px;">Digit size is already maxed out to fill the screen for the current format. Turning off seconds frees up room for noticeably bigger digits — good for reading from across a room.</div>
 
   <h3>Screen</h3>
   <div class="row">
@@ -218,8 +230,8 @@
 (function(){
   var defaults = {
     font:"'Orbitron', sans-serif", textColor:"#ff2b2b", bgColor:"#000000",
-    brightness:100, hour24:false, showDate:true, keepAwake:false, mode:"clock",
-    durationSec:300
+    brightness:100, hour24:false, showDate:true, showSeconds:true, keepAwake:false, mode:"clock",
+    durationSec:300, sizeScale:100
   };
   var state = Object.assign({}, defaults, JSON.parse(localStorage.getItem('bigClockSettings')||'{}'));
 
@@ -241,7 +253,6 @@
     document.documentElement.style.setProperty('--bg-color', state.bgColor);
     document.documentElement.style.setProperty('--font-family', state.font);
     document.documentElement.style.setProperty('--brightness', state.brightness/100);
-    document.getElementById('theme-color-meta') && 0;
     var meta = document.querySelector('meta[name=theme-color]');
     if(meta) meta.setAttribute('content', state.bgColor);
   }
@@ -253,6 +264,47 @@
 
   function pad(n){ return n<10 ? '0'+n : ''+n; }
 
+  // ---- Auto-fit sizing: measures the widest possible string for the
+  // current mode/format and grows the digits to fill the screen exactly,
+  // then applies the user's size slider (0.5-1.0) on top of that max. ----
+  var rawFit = 80;
+  function timerSample(){
+    var secs = timer.remainingMs != null ? timer.remainingMs/1000 : state.durationSec;
+    return secs >= 3600 ? '00:00:00' : '00:00';
+  }
+  function computeFit(){
+    var sample;
+    if(state.mode === 'clock'){
+      sample = state.showSeconds ? '00:00:00' : '00:00';
+    } else {
+      sample = timerSample();
+    }
+    var prevText = displayEl.textContent;
+    var maxW = window.innerWidth * 0.94;
+    var maxH = window.innerHeight * (state.mode === 'timer' ? 0.32 : 0.4);
+    var lo = 20, hi = 900;
+    displayEl.textContent = sample;
+    for(var i=0;i<16;i++){
+      var mid = (lo+hi)/2;
+      displayEl.style.fontSize = mid+'px';
+      if(displayEl.scrollWidth <= maxW && displayEl.scrollHeight <= maxH){ lo = mid; } else { hi = mid; }
+    }
+    rawFit = lo;
+    displayEl.textContent = prevText;
+    applyFit();
+  }
+  function applyFit(){
+    displayEl.style.fontSize = (rawFit * (state.sizeScale/100)) + 'px';
+  }
+  var fitTimeout = null;
+  function scheduleFit(){
+    clearTimeout(fitTimeout);
+    fitTimeout = setTimeout(computeFit, 120);
+  }
+  window.addEventListener('resize', scheduleFit);
+  window.addEventListener('orientationchange', scheduleFit);
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(computeFit); }
+
   function renderClock(){
     if(state.mode !== 'clock') return;
     var d = new Date();
@@ -262,7 +314,7 @@
       ampmText = h>=12 ? 'PM' : 'AM';
       h = h % 12; if(h===0) h = 12;
     }
-    displayEl.textContent = pad(h) + ':' + pad(m) + ':' + pad(s);
+    displayEl.textContent = state.showSeconds ? (pad(h) + ':' + pad(m) + ':' + pad(s)) : (pad(h) + ':' + pad(m));
     ampmEl.textContent = ampmText;
     ampmEl.style.display = state.hour24 ? 'none' : 'block';
     if(state.showDate){
@@ -366,6 +418,7 @@
     timer.remainingMs = parseDuration(durationInput.value) * 1000;
     startPauseBtn.textContent = 'Start';
     renderTimerIdle();
+    computeFit();
   });
 
   durationInput.addEventListener('change', function(){
@@ -374,6 +427,7 @@
     state.durationSec = parseDuration(durationInput.value);
     save();
     renderTimerIdle();
+    computeFit();
   });
 
   document.querySelectorAll('.preset-btn').forEach(function(btn){
@@ -385,6 +439,7 @@
       state.durationSec = sec;
       save();
       renderTimerIdle();
+      computeFit();
     });
   });
 
@@ -400,6 +455,7 @@
     ampmEl.style.display = mode==='clock' && !state.hour24 ? 'block' : 'none';
     dateEl.style.display = mode==='clock' && state.showDate ? 'block' : 'none';
     if(mode==='timer'){ renderTimerIdle(); }
+    computeFit();
   }
   clockTab.addEventListener('click', function(){ setMode('clock'); });
   timerTab.addEventListener('click', function(){ setMode('timer'); });
@@ -419,8 +475,10 @@
   var textColorPicker = document.getElementById('textColorPicker');
   var bgColorPicker = document.getElementById('bgColorPicker');
   var brightnessSlider = document.getElementById('brightnessSlider');
+  var sizeSlider = document.getElementById('sizeSlider');
   var hour24Toggle = document.getElementById('hour24Toggle');
   var dateToggle = document.getElementById('dateToggle');
+  var secondsToggle = document.getElementById('secondsToggle');
   var wakeToggle = document.getElementById('wakeToggle');
   var presetSwatches = document.getElementById('presetSwatches');
 
@@ -443,8 +501,10 @@
     textColorPicker.value = state.textColor;
     bgColorPicker.value = state.bgColor;
     brightnessSlider.value = state.brightness;
+    sizeSlider.value = state.sizeScale;
     hour24Toggle.checked = state.hour24;
     dateToggle.checked = state.showDate;
+    secondsToggle.checked = state.showSeconds;
     wakeToggle.checked = state.keepAwake;
     drawer.classList.add('show'); overlay.classList.add('show');
   }
@@ -454,12 +514,14 @@
   closeDrawer.addEventListener('click', hideDrawer);
   overlay.addEventListener('click', hideDrawer);
 
-  fontSelect.addEventListener('change', function(){ state.font = fontSelect.value; applyTheme(); save(); });
+  fontSelect.addEventListener('change', function(){ state.font = fontSelect.value; applyTheme(); save(); computeFit(); });
   textColorPicker.addEventListener('input', function(){ state.textColor = textColorPicker.value; applyTheme(); save(); });
   bgColorPicker.addEventListener('input', function(){ state.bgColor = bgColorPicker.value; applyTheme(); save(); });
   brightnessSlider.addEventListener('input', function(){ state.brightness = parseInt(brightnessSlider.value,10); applyTheme(); save(); });
+  sizeSlider.addEventListener('input', function(){ state.sizeScale = parseInt(sizeSlider.value,10); applyFit(); save(); });
   hour24Toggle.addEventListener('change', function(){ state.hour24 = hour24Toggle.checked; save(); renderClock(); });
   dateToggle.addEventListener('change', function(){ state.showDate = dateToggle.checked; save(); renderClock(); });
+  secondsToggle.addEventListener('change', function(){ state.showSeconds = secondsToggle.checked; save(); renderClock(); computeFit(); });
 
   // ---- Wake Lock ----
   var wakeLock = null;
@@ -483,9 +545,9 @@
 
   // ---- Init ----
   applyTheme();
-  setMode(state.mode);
   durationInput.value = formatDuration(state.durationSec);
   timer.remainingMs = state.durationSec*1000;
+  setMode(state.mode);
   renderClock();
   if(state.mode==='timer') renderTimerIdle();
   if(state.keepAwake) requestWakeLock();
