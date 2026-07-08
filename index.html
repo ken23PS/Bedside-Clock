@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Big Clock</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Michroma&family=Orbitron:wght@400..900&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Roboto+Mono:wght@400;500;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text-color:#ff2b2b;
+    --bg-color:#000000;
+    --font-family:'Orbitron', sans-serif;
+    --brightness:1;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%; overflow:hidden;
+    background:var(--bg-color); overscroll-behavior:none;
+  }
+  body{
+    filter:brightness(var(--brightness));
+    transition:background 0.3s ease;
+    display:flex; align-items:center; justify-content:center;
+    touch-action:manipulation;
+  }
+  #app{
+    position:fixed; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+  }
+
+  /* --- Clock / Timer display --- */
+  #display{
+    font-family:var(--font-family); color:var(--text-color);
+    font-size:min(20vw, 22vh); line-height:1; letter-spacing:0.02em;
+    text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  #ampm{
+    font-family:var(--font-family); color:var(--text-color);
+    font-size:min(5vw,5vh); opacity:0.75; margin-top:0.5vh;
+  }
+  #dateLine{
+    font-family:var(--font-family); color:var(--text-color);
+    font-size:min(4vw,4vh); opacity:0.55; margin-top:1.5vh; letter-spacing:0.08em;
+  }
+
+  /* --- Timer controls (shown only in timer mode) --- */
+  #timerControls{
+    display:none; flex-direction:column; align-items:center; gap:14px; margin-top:4vh;
+  }
+  #timerControls.show{ display:flex; }
+  #durationInput{
+    font-family:var(--font-family); color:var(--text-color); background:transparent;
+    border:1px solid var(--text-color); border-radius:8px; text-align:center;
+    font-size:6vw; width:5.5em; padding:6px 4px; opacity:0.85;
+  }
+  #presetRow{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  .preset-btn, .ctrl-btn{
+    font-family:var(--font-family); color:var(--text-color); background:transparent;
+    border:1px solid var(--text-color); border-radius:20px; padding:8px 16px;
+    font-size:14px; opacity:0.8;
+  }
+  .ctrl-btn{ font-size:16px; padding:10px 22px; }
+  #timerButtons{ display:flex; gap:12px; margin-top:6px; }
+
+  /* --- Top controls --- */
+  #topBar{
+    position:fixed; top:0; left:0; right:0; display:flex; justify-content:space-between;
+    align-items:center; padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top));
+    z-index:10;
+  }
+  #modeToggle{
+    display:flex; border:1px solid var(--text-color); border-radius:20px; overflow:hidden; opacity:0.55;
+  }
+  #modeToggle button{
+    font-family:var(--font-family); color:var(--text-color); background:transparent; border:none;
+    padding:6px 14px; font-size:13px;
+  }
+  #modeToggle button.active{ background:var(--text-color); color:var(--bg-color); }
+  #gearBtn{
+    background:transparent; border:none; color:var(--text-color); font-size:22px; opacity:0.5; padding:4px 8px;
+  }
+
+  /* --- Settings drawer --- */
+  #overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,0.5); display:none; z-index:20;
+  }
+  #overlay.show{ display:block; }
+  #drawer{
+    position:fixed; left:0; right:0; bottom:-100%; max-height:80vh; overflow-y:auto;
+    background:#111; color:#eee; border-radius:18px 18px 0 0; padding:20px 20px calc(24px + env(safe-area-inset-bottom));
+    transition:bottom 0.3s ease; z-index:21; font-family:-apple-system,system-ui,sans-serif;
+  }
+  #drawer.show{ bottom:0; }
+  #drawer h3{ margin:18px 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:0.08em; color:#888; font-weight:600; }
+  #drawer h3:first-child{ margin-top:0; }
+  .row{ display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid #262626; }
+  .row:last-child{ border-bottom:none; }
+  .row label{ font-size:15px; }
+  select, input[type=color]{
+    background:#222; color:#eee; border:1px solid #333; border-radius:8px; padding:6px 10px; font-size:14px;
+  }
+  input[type=range]{ width:150px; }
+  .swatchRow{ display:flex; gap:10px; flex-wrap:wrap; padding:6px 0 4px; }
+  .swatch{ width:38px; height:38px; border-radius:50%; border:2px solid #444; cursor:pointer; }
+  .switch{ position:relative; width:46px; height:26px; }
+  .switch input{ opacity:0; width:0; height:0; }
+  .slider-toggle{
+    position:absolute; cursor:pointer; inset:0; background:#333; border-radius:26px; transition:0.2s;
+  }
+  .slider-toggle:before{
+    content:""; position:absolute; height:20px; width:20px; left:3px; bottom:3px;
+    background:white; border-radius:50%; transition:0.2s;
+  }
+  input:checked + .slider-toggle{ background:#34c759; }
+  input:checked + .slider-toggle:before{ transform:translateX(20px); }
+  #closeDrawer{
+    display:block; margin:18px auto 0; background:#333; color:#eee; border:none;
+    border-radius:20px; padding:10px 28px; font-size:15px;
+  }
+  #wakeNote{ font-size:12px; color:#777; margin-top:4px; line-height:1.4; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topBar">
+    <div id="modeToggle">
+      <button id="clockTab" class="active">Clock</button>
+      <button id="timerTab">Timer</button>
+    </div>
+    <button id="gearBtn">&#9881;</button>
+  </div>
+
+  <div id="display">00:00:00</div>
+  <div id="ampm"></div>
+  <div id="dateLine"></div>
+
+  <div id="timerControls">
+    <input id="durationInput" type="text" inputmode="numeric" value="05:00">
+    <div id="presetRow">
+      <button class="preset-btn" data-sec="60">1m</button>
+      <button class="preset-btn" data-sec="300">5m</button>
+      <button class="preset-btn" data-sec="600">10m</button>
+      <button class="preset-btn" data-sec="900">15m</button>
+      <button class="preset-btn" data-sec="1800">30m</button>
+    </div>
+    <div id="timerButtons">
+      <button id="startPauseBtn" class="ctrl-btn">Start</button>
+      <button id="resetBtn" class="ctrl-btn">Reset</button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay"></div>
+<div id="drawer">
+  <h3>Appearance</h3>
+  <div class="row">
+    <label>Font</label>
+    <select id="fontSelect">
+      <option value="'Orbitron', sans-serif">Orbitron</option>
+      <option value="'Roboto Mono', monospace">Roboto Mono</option>
+      <option value="'Share Tech Mono', monospace">Share Tech Mono</option>
+      <option value="'VT323', monospace">VT323 (retro LED)</option>
+      <option value="'Press Start 2P', monospace">Press Start 2P (8-bit)</option>
+      <option value="'Rajdhani', sans-serif">Rajdhani</option>
+      <option value="'Audiowide', sans-serif">Audiowide</option>
+      <option value="'Michroma', sans-serif">Michroma</option>
+      <option value="'Courier New', monospace">Courier New</option>
+      <option value="-apple-system, system-ui, sans-serif">System Default</option>
+    </select>
+  </div>
+  <div class="row">
+    <label>Presets</label>
+    <div class="swatchRow" id="presetSwatches"></div>
+  </div>
+  <div class="row">
+    <label>Text color</label>
+    <input type="color" id="textColorPicker" value="#ff2b2b">
+  </div>
+  <div class="row">
+    <label>Background color</label>
+    <input type="color" id="bgColorPicker" value="#000000">
+  </div>
+  <div class="row">
+    <label>Brightness / dim</label>
+    <input type="range" id="brightnessSlider" min="15" max="100" value="100">
+  </div>
+
+  <h3>Clock</h3>
+  <div class="row">
+    <label>24-hour format</label>
+    <label class="switch"><input type="checkbox" id="hour24Toggle"><span class="slider-toggle"></span></label>
+  </div>
+  <div class="row">
+    <label>Show date</label>
+    <label class="switch"><input type="checkbox" id="dateToggle" checked><span class="slider-toggle"></span></label>
+  </div>
+
+  <h3>Screen</h3>
+  <div class="row">
+    <label>Keep screen awake</label>
+    <label class="switch"><input type="checkbox" id="wakeToggle"><span class="slider-toggle"></span></label>
+  </div>
+  <div id="wakeNote">Keeps the display on while this app is open and in the foreground (uses the screen wake lock). It automatically re-engages if you switch apps and come back. iOS does not let web apps read charging status, so this is a manual "keep awake" toggle rather than a plug-detector.</div>
+
+  <button id="closeDrawer">Done</button>
+</div>
+
+<script>
+(function(){
+  var defaults = {
+    font:"'Orbitron', sans-serif", textColor:"#ff2b2b", bgColor:"#000000",
+    brightness:100, hour24:false, showDate:true, keepAwake:false, mode:"clock",
+    durationSec:300
+  };
+  var state = Object.assign({}, defaults, JSON.parse(localStorage.getItem('bigClockSettings')||'{}'));
+
+  var presets = [
+    {name:'LED Red', bg:'#000000', text:'#ff2b2b'},
+    {name:'Amber', bg:'#000000', text:'#ffb000'},
+    {name:'Matrix', bg:'#000000', text:'#00ff41'},
+    {name:'Ice Blue', bg:'#00121e', text:'#4fd8ff'},
+    {name:'Mono White', bg:'#000000', text:'#f5f5f5'},
+    {name:'Day', bg:'#f5f5f5', text:'#111111'},
+    {name:'Violet', bg:'#0a0014', text:'#b57bff'},
+    {name:'Sunset', bg:'#1a0500', text:'#ff7a3d'}
+  ];
+
+  function save(){ localStorage.setItem('bigClockSettings', JSON.stringify(state)); }
+
+  function applyTheme(){
+    document.documentElement.style.setProperty('--text-color', state.textColor);
+    document.documentElement.style.setProperty('--bg-color', state.bgColor);
+    document.documentElement.style.setProperty('--font-family', state.font);
+    document.documentElement.style.setProperty('--brightness', state.brightness/100);
+    document.getElementById('theme-color-meta') && 0;
+    var meta = document.querySelector('meta[name=theme-color]');
+    if(meta) meta.setAttribute('content', state.bgColor);
+  }
+
+  // ---- Clock ----
+  var displayEl = document.getElementById('display');
+  var ampmEl = document.getElementById('ampm');
+  var dateEl = document.getElementById('dateLine');
+
+  function pad(n){ return n<10 ? '0'+n : ''+n; }
+
+  function renderClock(){
+    if(state.mode !== 'clock') return;
+    var d = new Date();
+    var h = d.getHours(), m = d.getMinutes(), s = d.getSeconds();
+    var ampmText = '';
+    if(!state.hour24){
+      ampmText = h>=12 ? 'PM' : 'AM';
+      h = h % 12; if(h===0) h = 12;
+    }
+    displayEl.textContent = pad(h) + ':' + pad(m) + ':' + pad(s);
+    ampmEl.textContent = ampmText;
+    ampmEl.style.display = state.hour24 ? 'none' : 'block';
+    if(state.showDate){
+      dateEl.style.display = 'block';
+      dateEl.textContent = d.toLocaleDateString(undefined, {weekday:'long', month:'long', day:'numeric'}).toUpperCase();
+    } else {
+      dateEl.style.display = 'none';
+    }
+  }
+
+  // ---- Timer ----
+  var timerControls = document.getElementById('timerControls');
+  var durationInput = document.getElementById('durationInput');
+  var startPauseBtn = document.getElementById('startPauseBtn');
+  var resetBtn = document.getElementById('resetBtn');
+
+  var timer = { running:false, endTime:0, remainingMs:state.durationSec*1000 };
+  var audioCtx = null;
+
+  function parseDuration(str){
+    var parts = str.split(':').map(function(x){return parseInt(x,10)||0;});
+    var secs = 0;
+    if(parts.length === 2) secs = parts[0]*60 + parts[1];
+    else if(parts.length === 3) secs = parts[0]*3600 + parts[1]*60 + parts[2];
+    else secs = parts[0]||0;
+    return Math.max(0, secs);
+  }
+
+  function formatDuration(totalSec){
+    totalSec = Math.max(0, Math.round(totalSec));
+    var h = Math.floor(totalSec/3600);
+    var m = Math.floor((totalSec%3600)/60);
+    var s = totalSec%60;
+    return h>0 ? (pad(h)+':'+pad(m)+':'+pad(s)) : (pad(m)+':'+pad(s));
+  }
+
+  function renderTimerIdle(){
+    displayEl.textContent = formatDuration(timer.remainingMs/1000);
+  }
+
+  function renderTimerTick(){
+    if(!timer.running) return;
+    var remaining = timer.endTime - Date.now();
+    if(remaining <= 0){
+      timer.running = false;
+      timer.remainingMs = 0;
+      displayEl.textContent = formatDuration(0);
+      startPauseBtn.textContent = 'Start';
+      playAlarm();
+      return;
+    }
+    timer.remainingMs = remaining;
+    displayEl.textContent = formatDuration(remaining/1000);
+  }
+
+  function playAlarm(){
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      var now = audioCtx.currentTime;
+      for(var i=0;i<4;i++){
+        var o = audioCtx.createOscillator();
+        var g = audioCtx.createGain();
+        o.type = 'square'; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.15, now + i*0.5);
+        g.gain.exponentialRampToValueAtTime(0.001, now + i*0.5 + 0.35);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(now + i*0.5); o.stop(now + i*0.5 + 0.4);
+      }
+    }catch(e){}
+    if(navigator.vibrate) navigator.vibrate([300,100,300,100,300]);
+    flashScreen();
+  }
+
+  function flashScreen(){
+    var n = 0;
+    var iv = setInterval(function(){
+      document.body.style.opacity = document.body.style.opacity === '0.3' ? '1' : '0.3';
+      n++;
+      if(n>=8){ clearInterval(iv); document.body.style.opacity = '1'; }
+    }, 250);
+  }
+
+  startPauseBtn.addEventListener('click', function(){
+    if(!audioCtx){ try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(e){} }
+    if(timer.running){
+      timer.remainingMs = timer.endTime - Date.now();
+      timer.running = false;
+      startPauseBtn.textContent = 'Resume';
+    } else {
+      if(timer.remainingMs <= 0){
+        timer.remainingMs = parseDuration(durationInput.value) * 1000;
+      }
+      timer.endTime = Date.now() + timer.remainingMs;
+      timer.running = true;
+      startPauseBtn.textContent = 'Pause';
+    }
+  });
+
+  resetBtn.addEventListener('click', function(){
+    timer.running = false;
+    timer.remainingMs = parseDuration(durationInput.value) * 1000;
+    startPauseBtn.textContent = 'Start';
+    renderTimerIdle();
+  });
+
+  durationInput.addEventListener('change', function(){
+    if(timer.running) return;
+    timer.remainingMs = parseDuration(durationInput.value) * 1000;
+    state.durationSec = parseDuration(durationInput.value);
+    save();
+    renderTimerIdle();
+  });
+
+  document.querySelectorAll('.preset-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      if(timer.running) return;
+      var sec = parseInt(btn.getAttribute('data-sec'),10);
+      durationInput.value = formatDuration(sec);
+      timer.remainingMs = sec*1000;
+      state.durationSec = sec;
+      save();
+      renderTimerIdle();
+    });
+  });
+
+  // ---- Mode switching ----
+  var clockTab = document.getElementById('clockTab');
+  var timerTab = document.getElementById('timerTab');
+
+  function setMode(mode){
+    state.mode = mode; save();
+    clockTab.classList.toggle('active', mode==='clock');
+    timerTab.classList.toggle('active', mode==='timer');
+    timerControls.classList.toggle('show', mode==='timer');
+    ampmEl.style.display = mode==='clock' && !state.hour24 ? 'block' : 'none';
+    dateEl.style.display = mode==='clock' && state.showDate ? 'block' : 'none';
+    if(mode==='timer'){ renderTimerIdle(); }
+  }
+  clockTab.addEventListener('click', function(){ setMode('clock'); });
+  timerTab.addEventListener('click', function(){ setMode('timer'); });
+
+  // ---- Main tick loop ----
+  setInterval(function(){
+    if(state.mode === 'clock') renderClock();
+    else renderTimerTick();
+  }, 250);
+
+  // ---- Settings drawer ----
+  var gearBtn = document.getElementById('gearBtn');
+  var drawer = document.getElementById('drawer');
+  var overlay = document.getElementById('overlay');
+  var closeDrawer = document.getElementById('closeDrawer');
+  var fontSelect = document.getElementById('fontSelect');
+  var textColorPicker = document.getElementById('textColorPicker');
+  var bgColorPicker = document.getElementById('bgColorPicker');
+  var brightnessSlider = document.getElementById('brightnessSlider');
+  var hour24Toggle = document.getElementById('hour24Toggle');
+  var dateToggle = document.getElementById('dateToggle');
+  var wakeToggle = document.getElementById('wakeToggle');
+  var presetSwatches = document.getElementById('presetSwatches');
+
+  presets.forEach(function(p){
+    var sw = document.createElement('div');
+    sw.className = 'swatch';
+    sw.style.background = p.bg;
+    sw.style.boxShadow = 'inset 0 0 0 8px ' + p.text;
+    sw.title = p.name;
+    sw.addEventListener('click', function(){
+      state.bgColor = p.bg; state.textColor = p.text;
+      bgColorPicker.value = p.bg; textColorPicker.value = p.text;
+      applyTheme(); save();
+    });
+    presetSwatches.appendChild(sw);
+  });
+
+  function openDrawer(){
+    fontSelect.value = state.font;
+    textColorPicker.value = state.textColor;
+    bgColorPicker.value = state.bgColor;
+    brightnessSlider.value = state.brightness;
+    hour24Toggle.checked = state.hour24;
+    dateToggle.checked = state.showDate;
+    wakeToggle.checked = state.keepAwake;
+    drawer.classList.add('show'); overlay.classList.add('show');
+  }
+  function hideDrawer(){ drawer.classList.remove('show'); overlay.classList.remove('show'); }
+
+  gearBtn.addEventListener('click', openDrawer);
+  closeDrawer.addEventListener('click', hideDrawer);
+  overlay.addEventListener('click', hideDrawer);
+
+  fontSelect.addEventListener('change', function(){ state.font = fontSelect.value; applyTheme(); save(); });
+  textColorPicker.addEventListener('input', function(){ state.textColor = textColorPicker.value; applyTheme(); save(); });
+  bgColorPicker.addEventListener('input', function(){ state.bgColor = bgColorPicker.value; applyTheme(); save(); });
+  brightnessSlider.addEventListener('input', function(){ state.brightness = parseInt(brightnessSlider.value,10); applyTheme(); save(); });
+  hour24Toggle.addEventListener('change', function(){ state.hour24 = hour24Toggle.checked; save(); renderClock(); });
+  dateToggle.addEventListener('change', function(){ state.showDate = dateToggle.checked; save(); renderClock(); });
+
+  // ---- Wake Lock ----
+  var wakeLock = null;
+  async function requestWakeLock(){
+    try{
+      if('wakeLock' in navigator){
+        wakeLock = await navigator.wakeLock.request('screen');
+      }
+    }catch(err){ /* ignore - e.g. not supported or backgrounded */ }
+  }
+  function releaseWakeLock(){
+    if(wakeLock){ wakeLock.release().catch(function(){}); wakeLock = null; }
+  }
+  wakeToggle.addEventListener('change', function(){
+    state.keepAwake = wakeToggle.checked; save();
+    if(state.keepAwake) requestWakeLock(); else releaseWakeLock();
+  });
+  document.addEventListener('visibilitychange', function(){
+    if(state.keepAwake && document.visibilityState === 'visible') requestWakeLock();
+  });
+
+  // ---- Init ----
+  applyTheme();
+  setMode(state.mode);
+  durationInput.value = formatDuration(state.durationSec);
+  timer.remainingMs = state.durationSec*1000;
+  renderClock();
+  if(state.mode==='timer') renderTimerIdle();
+  if(state.keepAwake) requestWakeLock();
+})();
+</script>
+</body>
+</html>
