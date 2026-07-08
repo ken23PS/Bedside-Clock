@@ -13,8 +13,28 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Audiowide&family=Bungee&family=Michroma&family=Monoton&family=Orbitron:wght@400..900&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Roboto+Mono:wght@400;500;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Audiowide&family=Bungee&family=Fredoka:wght@400..700&family=Michroma&family=Monoton&family=Orbitron:wght@400..900&family=Press+Start+2P&family=Rajdhani:wght@500;700&family=Roboto+Mono:wght@400;500;700&family=Share+Tech+Mono&family=VT323&display=swap" rel="stylesheet">
 <style>
+  @font-face{
+    font-family:'Monainn';
+    src:url('Monainn-Regular.otf') format('opentype');
+    font-weight:400; font-style:normal; font-display:swap;
+  }
+  @font-face{
+    font-family:'TimeBurner';
+    src:url('TimeBurner-Regular.ttf') format('truetype');
+    font-weight:400; font-style:normal; font-display:swap;
+  }
+  @font-face{
+    font-family:'TimeBurner';
+    src:url('TimeBurner-Bold.ttf') format('truetype');
+    font-weight:700; font-style:normal; font-display:swap;
+  }
+  @font-face{
+    font-family:'Trench';
+    src:url('Trench-Thin.ttf') format('truetype');
+    font-weight:300; font-style:normal; font-display:swap;
+  }
   :root{
     --text-color:#ff2b2b;
     --bg-color:#000000;
@@ -176,6 +196,10 @@
       <option value="'Monoton', cursive">Monoton</option>
       <option value="'Anton', sans-serif">Anton (bold, easiest to read far away)</option>
       <option value="'Bungee', cursive">Bungee</option>
+      <option value="'Fredoka', sans-serif">Fredoka (rounded, closest free match to Goji)</option>
+      <option value="'Monainn', sans-serif">Monainn</option>
+      <option value="'TimeBurner', sans-serif">TimeBurner</option>
+      <option value="'Trench', sans-serif">Trench</option>
       <option value="'Courier New', monospace">Courier New</option>
       <option value="-apple-system, system-ui, sans-serif">System Default</option>
     </select>
@@ -280,8 +304,12 @@
       sample = timerSample();
     }
     var prevText = displayEl.textContent;
-    var maxW = window.innerWidth * 0.94;
-    var maxH = window.innerHeight * (state.mode === 'timer' ? 0.32 : 0.4);
+    var landscape = window.innerWidth > window.innerHeight;
+    var maxW = window.innerWidth * (landscape ? 0.97 : 0.94);
+    var hFrac;
+    if(state.mode === 'timer'){ hFrac = landscape ? 0.58 : 0.32; }
+    else { hFrac = landscape ? 0.78 : 0.4; }
+    var maxH = window.innerHeight * hFrac;
     var lo = 20, hi = 900;
     displayEl.textContent = sample;
     for(var i=0;i<16;i++){
@@ -300,9 +328,16 @@
   function scheduleFit(){
     clearTimeout(fitTimeout);
     fitTimeout = setTimeout(computeFit, 120);
+    setTimeout(computeFit, 500);
   }
   window.addEventListener('resize', scheduleFit);
   window.addEventListener('orientationchange', scheduleFit);
+  if(window.matchMedia){
+    var mql = window.matchMedia('(orientation: landscape)');
+    if(mql.addEventListener) mql.addEventListener('change', scheduleFit);
+    else if(mql.addListener) mql.addListener(scheduleFit);
+  }
+  if(screen.orientation && screen.orientation.addEventListener){ screen.orientation.addEventListener('change', scheduleFit); }
   if(document.fonts && document.fonts.ready){ document.fonts.ready.then(computeFit); }
 
   function renderClock(){
